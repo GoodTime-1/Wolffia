@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI ผู้ช่วยฟาร์มไข่น้ำ (Qwen FastAPI)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    .prose pre { background: #1e293b; color: #f8fafc; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; margin: 0.5rem 0; }
+    .prose p { margin-bottom: 0.5rem; }
+    .prose ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 0.5rem; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-slate-800 border-b border-slate-700 px-4 py-3 flex flex-wrap justify-between items-center gap-2">
+    <div class="flex items-center gap-2">
+      <span class="text-2xl">🌿</span>
+      <div>
+        <h1 class="font-bold text-lg text-emerald-400">AI ผู้ช่วยฟาร์มไข่น้ำ (Wolffia)</h1>
+        <p class="text-xs text-slate-400" id="statusUrl">เชื่อมต่อกับ: https://carnival-pushup-polo.ngrok-free.dev</p>
+      </div>
+    </div>
+    <button onclick="toggleSettings()" class="bg-slate-700 hover:bg-slate-600 text-sm px-3 py-1.5 rounded-lg border border-slate-600 transition">
+      ⚙️ ตั้งค่าเซิร์ฟเวอร์ & เซนเซอร์
+    </button>
+  </header>
+
+  <!-- Settings & Sensor Panel -->
+  <div id="settingsPanel" class="hidden bg-slate-800/95 border-b border-slate-700 p-4 shadow-lg">
+    <div class="max-w-3xl mx-auto space-y-4">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">URL ของ FastAPI Server (ngrok)</label>
+        <input id="apiUrlInput" type="text" value="https://carnival-pushup-polo.ngrok-free.dev"
+          class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-sm text-emerald-300 focus:outline-none focus:border-emerald-500" />
+      </div>
+
+      <div class="border-t border-slate-700 pt-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-medium text-slate-300">📡 จำลองค่าเซนเซอร์ส่งไปพร้อมแชท</span>
+          <label class="inline-flex items-center gap-2 text-xs text-slate-400 cursor-pointer">
+            <input id="sendSensorCheck" type="checkbox" checked class="rounded text-emerald-500" />
+            แนบค่าเซนเซอร์ไปให้ AI วิเคราะห์
+          </label>
+        </div>
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">ค่าปุ๋ย TDS (ppm)</label>
+            <input id="tdsInput" type="number" value="120" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">อุณหภูมิน้ำ (°C)</label>
+            <input id="tempInput" type="number" step="0.1" value="33.5" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">ระดับน้ำ (ลูกลอย)</label>
+            <select id="waterInput" class="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-1.5 text-sm">
+              <option value="1">1 (น้ำเต็มปกติ)</option>
+              <option value="0">0 (น้ำพร่อง)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex justify-end">
+        <button onclick="saveSettings()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium px-4 py-1.5 rounded-lg transition">
+          บันทึกการตั้งค่า
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Chat Area -->
+  <main id="chatContainer" class="flex-1 overflow-y-auto p-4 space-y-4 max-w-3xl w-full mx-auto">
+    <div class="bg-slate-800 border border-slate-700 rounded-2xl p-4 text-sm text-slate-300">
+      สวัสดีครับ! ผมคือผู้ช่วย AI ประจำฟาร์มไข่น้ำ พร้อมวิเคราะห์ค่าเซนเซอร์และแนะนำการควบคุมรีเลย์ทั้ง 6 ช่อง ลองพิมพ์ถามหรือกดปุ่ม <b>"ตั้งค่าเซิร์ฟเวอร์ &amp; เซนเซอร์"</b> ด้านบนเพื่อปรับค่าจำลองได้เลยครับ
+    </div>
+  </main>
+
+  <!-- Input Area -->
+  <footer class="bg-slate-800 border-t border-slate-700 p-3">
+    <form id="chatForm" class="max-w-3xl mx-auto flex gap-2">
+      <input id="userInput" type="text" placeholder="พิมพ์คำถาม เช่น ช่วยเช็กสภาพบ่อตอนนี้หน่อย..." required
+        class="flex-1 bg-slate-900 border border-slate-600 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-emerald-500" />
+      <button id="sendBtn" type="submit"
+        class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-medium px-5 py-2.5 rounded-xl text-sm transition">
+        ส่ง
+      </button>
+    </form>
+  </footer>
+
+  <script>
+    const chatContainer = document.getElementById('chatContainer');
+    const chatForm = document.getElementById('chatForm');
+    const userInput = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    function toggleSettings() {
+      document.getElementById('settingsPanel').classList.toggle('hidden');
+    }
+
+    function saveSettings() {
+      const url = document.getElementById('apiUrlInput').value.trim().replace(/\/$/, '');
+      document.getElementById('apiUrlInput').value = url;
+      document.getElementById('statusUrl').textContent = `เชื่อมต่อกับ: ${url}`;
+      toggleSettings();
+    }
+
+    function appendMessage(role, text, sensorBadge = '') {
+      const wrapper = document.createElement('div');
+      wrapper.className = role === 'user' ? 'flex justify-end' : 'flex justify-start';
+
+      const bubble = document.createElement('div');
+      bubble.className = role === 'user'
+        ? 'bg-emerald-700 text-white rounded-2xl rounded-br-sm px-4 py-2.5 max-w-[85%] text-sm shadow'
+        : 'bg-slate-800 border border-slate-700 text-slate-100 rounded-2xl rounded-bl-sm px-4 py-3 max-w-[85%] text-sm prose prose-invert shadow';
+
+      if (role === 'user') {
+        bubble.innerHTML = (sensorBadge ? `<div class="text-[11px] text-emerald-200 mb-1 opacity-90">${sensorBadge}</div>` : '') +
+                           `<div>${text.replace(/</g, '&lt;')}</div>`;
+      } else {
+        bubble.innerHTML = marked.parse(text);
+      }
+
+      wrapper.appendChild(bubble);
+      chatContainer.appendChild(wrapper);
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+      return bubble;
+    }
+
+    chatForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const message = userInput.value.trim();
+      if (!message) return;
+
+      const baseUrl = document.getElementById('apiUrlInput').value.trim().replace(/\/$/, '');
+      const useSensor = document.getElementById('sendSensorCheck').checked;
+
+      let payload = { message };
+      let badge = '';
+
+      if (useSensor) {
+        const tds = parseFloat(document.getElementById('tdsInput').value);
+        const temp = parseFloat(document.getElementById('tempInput').value);
+        const water_level = parseInt(document.getElementById('waterInput').value);
+        payload.sensor_data = { tds, temp, water_level };
+        badge = `📡 TDS: ${tds} ppm | อุณหภูมิ: ${temp}°C | น้ำ: ${water_level === 1 ? 'ปกติ' : 'พร่อง'}`;
+      }
+
+      appendMessage('user', message, badge);
+      userInput.value = '';
+      sendBtn.disabled = true;
+
+      const loadingBubble = appendMessage('ai', '⏳ กำลังวิเคราะห์ข้อมูล...');
+
+      try {
+        const res = await fetch(`${baseUrl}/chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'ngrok-skip-browser-warning': 'true'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        loadingBubble.innerHTML = marked.parse(data.reply || 'ไม่ได้รับข้อความตอบกลับ');
+      } catch (err) {
+        loadingBubble.innerHTML = `<span class="text-rose-400">❌ เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ (${err.message})<br>กรุณาตรวจสอบว่าได้กดรัน Cell 2 ใน Google Colab และเลือก Runtime เป็น T4 GPU แล้ว</span>`;
+      } finally {
+        sendBtn.disabled = false;
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+      }
+    });
+  </script>
+</body>
+</html>
